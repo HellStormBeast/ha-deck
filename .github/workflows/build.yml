@@ -1,0 +1,44 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - name: Pack plugin
+        run: |
+          npx streamdeck pack com.hellstormbeast.hadeck.sdPlugin -o dist -f
+          mv dist/com.hellstormbeast.hadeck.streamDeckPlugin dist/HA-Deck.streamDeckPlugin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HA-Deck.streamDeckPlugin
+          path: dist/HA-Deck.streamDeckPlugin
+      - name: Attach to release
+        if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/HA-Deck.streamDeckPlugin --clobber
+          else
+            gh release create "$TAG" dist/HA-Deck.streamDeckPlugin --title "HA Deck $TAG" --generate-notes
+          fi
