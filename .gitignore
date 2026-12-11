@@ -1,0 +1,8 @@
+node_modules/
+dist/
+com.hellstormbeast.hadeck.sdPlugin/bin/
+com.hellstormbeast.hadeck.sdPlugin/logs/
+test/out/
+.DS_Store
+*.log
+mockup-templates/

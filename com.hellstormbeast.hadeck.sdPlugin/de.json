@@ -1,0 +1,14 @@
+{
+	"Name": "HA Deck",
+	"Description": "Home-Assistant-Sensoren und -Aktionen schön und schnell auf dem Stream Deck – komplett anpassbar.",
+	"Category": "HA Deck",
+	"com.hellstormbeast.hadeck.entity": {
+		"Name": "Home Assistant Entität",
+		"Tooltip": "Zeigt eine Home-Assistant-Entität an und löst beim Drücken oder Halten Aktionen aus."
+	},
+	"com.hellstormbeast.hadeck.slot": {
+		"Name": "Untermenü-Feld",
+		"Tooltip": "Wird vom HA-Deck-Untermenü verwendet."
+	},
+	"Localization": {}
+}
