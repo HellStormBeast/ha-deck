@@ -1,0 +1,7 @@
+node_modules/
+dist/
+de.julian.hadeck.sdPlugin/bin/
+de.julian.hadeck.sdPlugin/logs/
+test/out/
+.DS_Store
+*.log

@@ -1,0 +1,36 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - name: Pack plugin
+        run: |
+          npx streamdeck pack de.julian.hadeck.sdPlugin -o dist -f
+          mv dist/de.julian.hadeck.streamDeckPlugin dist/HA-Deck.streamDeckPlugin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HA-Deck.streamDeckPlugin
+          path: dist/HA-Deck.streamDeckPlugin
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/HA-Deck.streamDeckPlugin --title "HA Deck $GITHUB_REF_NAME" --generate-notes

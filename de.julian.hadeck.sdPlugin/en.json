@@ -1,0 +1,14 @@
+{
+	"Name": "HA Deck",
+	"Description": "Home Assistant sensors and actions on your Stream Deck – beautiful, fast and fully customizable.",
+	"Category": "HA Deck",
+	"de.julian.hadeck.entity": {
+		"Name": "Home Assistant entity",
+		"Tooltip": "Shows a Home Assistant entity and triggers actions on press or hold."
+	},
+	"de.julian.hadeck.slot": {
+		"Name": "Submenu slot",
+		"Tooltip": "Used by the HA Deck submenu."
+	},
+	"Localization": {}
+}

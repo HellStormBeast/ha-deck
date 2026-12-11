@@ -1,0 +1,79 @@
+{
+	"Name": "HA Deck",
+	"Version": "1.7.0.0",
+	"Author": "Julian",
+	"Actions": [
+		{
+			"Name": "Home Assistant entity",
+			"UUID": "de.julian.hadeck.entity",
+			"Icon": "imgs/actions/entity/icon",
+			"Tooltip": "Shows a Home Assistant entity and triggers actions on press or hold.",
+			"PropertyInspectorPath": "ui/pi.html",
+			"Controllers": [
+				"Keypad"
+			],
+			"States": [
+				{
+					"Image": "imgs/actions/entity/key",
+					"ShowTitle": false
+				}
+			],
+			"UserTitleEnabled": false
+		},
+		{
+			"Name": "Submenu slot",
+			"UUID": "de.julian.hadeck.slot",
+			"Icon": "imgs/actions/entity/icon",
+			"Tooltip": "Used by the HA Deck submenu.",
+			"Controllers": [
+				"Keypad"
+			],
+			"States": [
+				{
+					"Image": "imgs/actions/slot/key",
+					"ShowTitle": false
+				}
+			],
+			"UserTitleEnabled": false,
+			"VisibleInActionsList": false,
+			"SupportedInMultiActions": false
+		}
+	],
+	"Category": "HA Deck",
+	"CategoryIcon": "imgs/plugin/category-icon",
+	"CodePath": "bin/plugin.js",
+	"Description": "Home Assistant sensors and actions on your Stream Deck – beautiful, fast and fully customizable.",
+	"Icon": "imgs/plugin/marketplace",
+	"SDKVersion": 3,
+	"Software": {
+		"MinimumVersion": "7.1"
+	},
+	"OS": [
+		{
+			"Platform": "mac",
+			"MinimumVersion": "12"
+		},
+		{
+			"Platform": "windows",
+			"MinimumVersion": "10"
+		}
+	],
+	"Nodejs": {
+		"Version": "24",
+		"Debug": "disabled"
+	},
+	"UUID": "de.julian.hadeck",
+	"Profiles": [
+		{
+			"Name": "profiles/menu-xl",
+			"DeviceType": 2,
+			"DontAutoSwitchWhenInstalled": true
+		},
+		{
+			"Name": "profiles/menu-15",
+			"DeviceType": 0,
+			"DontAutoSwitchWhenInstalled": true
+		}
+	],
+	"URL": "https://github.com/HellStormBeast/ha-deck"
+}

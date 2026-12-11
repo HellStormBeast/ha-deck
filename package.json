@@ -1,0 +1,37 @@
+{
+  "name": "ha-deck",
+  "version": "1.7.0",
+  "description": "Stream-Deck-Plugin für Home Assistant: schöne Sensor- und Schalter-Tasten, Drücken/Halten-Aktionen und Untermenüs.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "assets": "node scripts/build-assets.mjs",
+    "build": "npm run assets && rollup -c",
+    "watch": "rollup -c -w",
+    "test": "node test/e2e.test.mjs && TEST_LANG=en node test/e2e.test.mjs",
+    "screenshots": "node scripts/screenshots.mjs",
+    "pack": "npm run build && streamdeck pack de.julian.hadeck.sdPlugin -o dist -f",
+    "link": "streamdeck link de.julian.hadeck.sdPlugin"
+  },
+  "dependencies": {
+    "@elgato/streamdeck": "^3.0.8",
+    "@mdi/js": "^7.4.47"
+  },
+  "devDependencies": {
+    "@elgato/cli": "^1.10.7",
+    "@rollup/plugin-commonjs": "^29.1.1",
+    "@rollup/plugin-node-resolve": "^16.1.0",
+    "@rollup/plugin-terser": "^1.1.0",
+    "rollup": "^4.70.2",
+    "sharp": "^0.35.6",
+    "ws": "^8.23.2"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/HellStormBeast/ha-deck.git"
+  }
+}
