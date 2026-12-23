@@ -24,7 +24,7 @@ A Stream Deck plugin that puts sensors, switches, lights, thermostats and everyt
   - 4 layouts
   - 7,000+ Home Assistant icons
   - your own images as icons (file, URL or paste) and a separate icon for the off state
-  - colors, background image, font, sizes, border (width, radius, color) and label
+  - colors, background image, font, sizes, border (width, radius, color) and label (up to 3 lines)
   - save a style as the default for all keys
 - **Per-device fine-tuning** in case keys don't look perfectly centered on a device.
 - **Instant entity search**, even with thousands of entities: the list filters as you type, with no loading time.

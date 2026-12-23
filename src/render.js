@@ -115,12 +115,28 @@ function valueWithUnit(value, unit, y, startSize, color = "#ffffff", maxW = 130,
 	return `<text x="${W / 2}" y="${y}" text-anchor="middle" font-family="${FONT}" font-weight="700" font-size="${size}" fill="${color}" letter-spacing="-0.5">${esc(value)}<tspan font-weight="500" font-size="${us}" ${unitFill}>${esc(unitStr)}</tspan></text>`;
 }
 
+/** Up to three label lines; blank lines are ignored */
+const labelLines = (name) => String(name ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, 3);
+
+/** Label block with the first baseline at y1; font size and line spacing shrink with the number of lines */
+const LABEL_SIZE = [17, 16, 15], LABEL_STEP = 17;
+const labelText = (S, lines, y1, size, step = LABEL_STEP) => lines.map((l, i) =>
+	`<text x="${W / 2}" y="${y1 + i * step}" text-anchor="middle" font-family="${FONT}" font-weight="500" font-size="${size}" ${sub(S)}>${esc(fit(l, size, 134))}</text>`).join("");
+
+/** Shrink content (drawn from the top edge, h high) by `by` px, keeping it horizontally centered */
+function squeeze(content, h, by, y = 0) {
+	if (by <= 0) return y ? `<g transform="translate(0 ${y})">${content}</g>` : content;
+	const k = (h - by) / h;
+	return `<g transform="translate(${((W * (1 - k)) / 2).toFixed(2)} ${y}) scale(${k.toFixed(4)})">${content}</g>`;
+}
+
 /** Label + content placement. Content is drawn for a "label at bottom" layout and shifted for other positions. */
 function place(S, content, name) {
 	if (S.labelPos === "none" || !name) return `<g transform="translate(0 ${name && S.labelPos !== "none" ? 0 : 10})">${content}</g>`;
-	const lbl = (y) => `<text x="${W / 2}" y="${y}" text-anchor="middle" font-family="${FONT}" font-weight="500" font-size="17" ${sub(S)}>${esc(fit(name, 17, 134))}</text>`;
-	if (S.labelPos === "top") return lbl(26) + `<g transform="translate(0 20)">${content}</g>`;
-	return content + lbl(128);
+	const lines = labelLines(name), n = lines.length, size = LABEL_SIZE[n - 1];
+	const extra = (n - 1) * LABEL_STEP - (n > 1 ? 5 : 0); // several lines may sit closer to the key edge
+	if (S.labelPos === "top") return labelText(S, lines, n > 1 ? 21 : 26, size) + squeeze(content, 112, extra, 20 + extra);
+	return squeeze(content, 112, extra) + labelText(S, lines, 128 - extra, size);
 }
 
 function marks(opts, x = 132) {
@@ -150,7 +166,9 @@ export function renderClimate(d, label, opts = {}, style) {
 	const line = c.window ? T("Fenster offen") : off ? T("Aus") : c.target != null ? `→ ${c.target}°` : c.modeText;
 	const col = c.window ? "#4FC3F7" : off ? "#8d97a1" : hot ? (S.accentOn || "#FF8A65") : "#dfe6ec";
 	body += `<text x="${W / 2}" y="110" text-anchor="middle" font-family="${FONT}" font-weight="700" font-size="20" fill="${col}">${esc(line)}</text>`;
-	if (name && S.labelPos !== "none") body += `<text x="${W / 2}" y="134" text-anchor="middle" font-family="${FONT}" font-weight="500" font-size="15" ${sub(S)}>${esc(fit(name, 15, 134))}</text>`;
+	const lines = S.labelPos !== "none" ? labelLines(name) : [];
+	const extra = Math.max(0, lines.length - 1) * 16;
+	body = squeeze(body, 116, extra) + labelText(S, lines, 134 - extra, 15, 16);
 	body += marks(opts, 72).replace('cx="72" cy="12"', 'cx="72" cy="6"');
 	return frame(accent, hot, body, S);
 }
@@ -218,10 +236,12 @@ export function renderSingle(d, label, opts = {}, style) {
 export function renderDouble(d1, d2, label, opts = {}, style) {
 	const S = useStyle(style);
 	let body = "";
-	const showLabel = label && S.labelPos !== "none";
-	const top = showLabel ? 30 : 18;
-	if (showLabel) body += `<text x="${W / 2}" y="22" text-anchor="middle" font-family="${FONT}" font-weight="500" font-size="16" ${sub(S)}>${esc(fit(label, 16, 134))}</text>`;
-	const rowH = showLabel ? 56 : 62;
+	const lines = S.labelPos !== "none" ? labelLines(label) : [];
+	const n = lines.length;
+	const extra = n > 1 ? (n - 1) * 16 - 3 : 0;
+	const top = n ? 30 + extra : 18;
+	body += labelText(S, lines, n > 1 ? 19 : 22, n > 2 ? 15 : 16, 16);
+	const rowH = n ? 56 - extra / 2 : 62;
 	[d1, d2].forEach((d, i) => {
 		const y = top + i * rowH;
 		const dim = d.unavailable ? 0.45 : 1;
