@@ -6,19 +6,20 @@ import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import sharp from "sharp";
-import { mdiHomeAssistant, mdiGestureTapButton, mdiPlusCircleOutline } from "@mdi/js";
-import { renderMessage, renderBlank } from "../src/render.js";
+import { mdiHomeAssistant, mdiGestureTapButton, mdiPlusCircleOutline, mdiPrinter3dNozzle } from "@mdi/js";
+import { renderMessage, renderBlank, renderPrinter } from "../src/render.js";
 
 const ROOT = "com.hellstormbeast.hadeck.sdPlugin";
 const IMG = `${ROOT}/imgs`;
 const manifest = JSON.parse(readFileSync(`${ROOT}/manifest.json`, "utf8"));
 
 // ---- images ------------------------------------------------------------------
-for (const d of ["plugin", "actions/entity", "actions/slot"]) mkdirSync(`${IMG}/${d}`, { recursive: true });
+for (const d of ["plugin", "actions/entity", "actions/printer", "actions/slot"]) mkdirSync(`${IMG}/${d}`, { recursive: true });
 const mono = (p) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="${p}" fill="#ffffff"/></svg>`;
 const logo = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 144"><defs><linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2b3340"/><stop offset="1" stop-color="#14171c"/></linearGradient></defs><rect width="144" height="144" rx="30" fill="url(#b)"/><path transform="translate(28 24) scale(3.66)" d="${mdiHomeAssistant}" fill="#41BDF5"/></svg>`;
 const png = (svg, file, size) => sharp(Buffer.from(svg), { density: 600 }).resize(size, size).png().toFile(file);
 const key = renderMessage(mdiPlusCircleOutline, "Entität wählen", "in Einstellungen", "#42A5F5");
+const printer = renderPrinter({ kind: "print", text: "Printing", progress: 65, minutes: 84, light: "on" }, "Bambu");
 await Promise.all([
 	png(logo, `${IMG}/plugin/marketplace.png`, 288),
 	png(logo, `${IMG}/plugin/marketplace@2x.png`, 512),
@@ -28,6 +29,10 @@ await Promise.all([
 	png(mono(mdiGestureTapButton), `${IMG}/actions/entity/icon@2x.png`, 40),
 	png(key, `${IMG}/actions/entity/key.png`, 72),
 	png(key, `${IMG}/actions/entity/key@2x.png`, 144),
+	png(mono(mdiPrinter3dNozzle), `${IMG}/actions/printer/icon.png`, 20),
+	png(mono(mdiPrinter3dNozzle), `${IMG}/actions/printer/icon@2x.png`, 40),
+	png(printer, `${IMG}/actions/printer/key.png`, 72),
+	png(printer, `${IMG}/actions/printer/key@2x.png`, 144),
 	png(renderBlank(), `${IMG}/actions/slot/key.png`, 72),
 	png(renderBlank(), `${IMG}/actions/slot/key@2x.png`, 144),
 ]);

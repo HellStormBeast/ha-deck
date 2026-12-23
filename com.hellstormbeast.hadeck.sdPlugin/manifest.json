@@ -1,6 +1,6 @@
 {
 	"Name": "HA Deck",
-	"Version": "1.8.0.0",
+	"Version": "1.9.0.0",
 	"Author": "HellStormBeast",
 	"Actions": [
 		{
@@ -15,6 +15,23 @@
 			"States": [
 				{
 					"Image": "imgs/actions/entity/key",
+					"ShowTitle": false
+				}
+			],
+			"UserTitleEnabled": false
+		},
+		{
+			"Name": "Bambu Lab printer",
+			"UUID": "com.hellstormbeast.hadeck.printer",
+			"Icon": "imgs/actions/printer/icon",
+			"Tooltip": "Shows state, progress and remaining time of a Bambu Lab printer from Home Assistant.",
+			"PropertyInspectorPath": "ui/pi.html",
+			"Controllers": [
+				"Keypad"
+			],
+			"States": [
+				{
+					"Image": "imgs/actions/printer/key",
 					"ShowTitle": false
 				}
 			],

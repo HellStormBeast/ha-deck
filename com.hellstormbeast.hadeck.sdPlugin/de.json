@@ -6,6 +6,10 @@
 		"Name": "Home Assistant Entität",
 		"Tooltip": "Zeigt eine Home-Assistant-Entität an und löst beim Drücken oder Halten Aktionen aus."
 	},
+	"com.hellstormbeast.hadeck.printer": {
+		"Name": "Bambu-Lab-Drucker",
+		"Tooltip": "Zeigt Status, Fortschritt und Restzeit eines Bambu-Lab-Druckers aus Home Assistant."
+	},
 	"com.hellstormbeast.hadeck.slot": {
 		"Name": "Untermenü-Feld",
 		"Tooltip": "Wird vom HA-Deck-Untermenü verwendet."

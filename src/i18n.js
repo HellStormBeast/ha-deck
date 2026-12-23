@@ -48,6 +48,10 @@ const EN = {
 	"Stumm aus": "Unmute", "Ein/Aus": "Power", "Lautstärke": "Volume", "Stufe": "Speed", "Modus": "Mode", "Start": "Start",
 	"Zur Station": "Dock", "Orten": "Locate", "Spot": "Spot", "Saugkraft": "Suction", "Zusperren": "Lock", "Aufsperren": "Unlock",
 	"Ein": "On", "Umschalten": "Toggle",
+	// printer
+	"Druckt": "Printing", "Fertig": "Finished", "Abgebrochen": "Failed", "Vorbereitung": "Preparing", "Filament": "Filament",
+	"Kühlt ab": "Cooling", "Nivelliert": "Leveling", "Heizt auf": "Heating", "Kalibriert": "Calibrating", "Prüft": "Checking",
+	"Kein Drucker": "No printer", "in HA gefunden": "found in HA", "Suche Drucker": "Looking for", "in HA …": "printers …",
 	// key messages / status
 	"Entität wählen": "Choose entity", "in Einstellungen": "in settings", "Einrichten": "Set up", "Adresse + Token": "Address + token",
 	"Token ungültig": "Invalid token", "Einstellungen prüfen": "Check settings", "Keine Verbindung": "No connection", "zu HA": "to HA",

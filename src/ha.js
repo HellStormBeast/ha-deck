@@ -13,6 +13,8 @@ export class HAClient extends EventEmitter {
 		this.pending = new Map();
 		this.states = new Map();
 		this.services = {};
+		this.registry = null; // entity registry (display list), null until loaded
+		this.devices = [];
 		this.status = "unconfigured"; // unconfigured | connecting | connected | auth_failed | error
 		this.statusText = "";
 		this.retryTimer = null;
@@ -134,6 +136,9 @@ export class HAClient extends EventEmitter {
 					if (data.new_state) this.states.set(data.entity_id, data.new_state);
 					else this.states.delete(data.entity_id);
 					this.emit("state", data.entity_id, data.new_state);
+				} else if (/_registry_updated$/.test(msg.event?.event_type)) {
+					clearTimeout(this.registryTimer);
+					this.registryTimer = setTimeout(() => this.loadRegistry(), 1000);
 				}
 				return;
 			}
@@ -150,6 +155,23 @@ export class HAClient extends EventEmitter {
 		await this.send({ type: "subscribe_events", event_type: "state_changed" });
 		this.setStatus("connected", tr(`Verbunden · ${this.states.size.toLocaleString(locale())} Entitäten`, `Connected · ${this.states.size.toLocaleString(locale())} entities`));
 		this.emit("ready");
+		// Only needed for printer keys, so it must not hold up or break the connection
+		this.loadRegistry();
+		for (const event_type of ["entity_registry_updated", "device_registry_updated"]) this.send({ type: "subscribe_events", event_type }).catch(() => {});
+	}
+
+	async loadRegistry() {
+		try {
+			const [ents, devs] = await Promise.all([
+				this.send({ type: "config/entity_registry/list_for_display" }),
+				this.send({ type: "config/device_registry/list" }),
+			]);
+			this.registry = ents?.entities || [];
+			this.devices = devs || [];
+		} catch {
+			this.registry ??= []; // keep the last known list
+		}
+		this.emit("registry");
 	}
 
 	callService(domain, service, data = {}, target) {

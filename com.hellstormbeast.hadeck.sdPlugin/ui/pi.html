@@ -28,7 +28,7 @@
 	button.primary:hover { filter: brightness(1.08); }
 	button.link { background: none; color: var(--accent); padding: 0; }
 	.hint { color: var(--muted); font-size: 11px; margin-top: 4px; }
-	.hidden { display: none !important; }
+	.hidden, body.printer .no-printer, body:not(.printer) .only-printer { display: none !important; }
 
 	/* connection pill */
 	.conn { display: flex; align-items: center; gap: 8px; background: var(--card); border-radius: 8px; padding: 8px 10px; cursor: pointer; user-select: none; }
@@ -130,8 +130,13 @@
 </div>
 
 <h2>Anzeige</h2>
-<div class="row" id="pick1"></div>
-<div class="row">
+<div class="row only-printer">
+	<label class="l" for="printer">Drucker</label>
+	<select id="printer"></select>
+	<div class="hint" id="printerHint"></div>
+</div>
+<div class="row no-printer" id="pick1"></div>
+<div class="row no-printer">
 	<label class="l">Zweiter Wert <span style="color:#777">(optional, z. B. CPU + GPU)</span></label>
 	<div id="pick2"></div>
 </div>
@@ -139,9 +144,13 @@
 	<div>
 		<label class="l" for="label">Beschriftung</label>
 		<textarea id="label" rows="1" placeholder="Automatisch"></textarea>
-		<div class="hint">Enter = neue Zeile (max. 3)</div>
+		<div class="hint no-printer">Enter = neue Zeile (max. 3)</div>
 	</div>
-	<div>
+	<div class="only-printer">
+		<label class="l" for="time">Zeitangabe</label>
+		<select id="time"><option value="remaining">Restzeit</option><option value="end">Uhrzeit, wann fertig</option></select>
+	</div>
+	<div class="no-printer">
 		<label class="l" for="decimals">Nachkommastellen</label>
 		<select id="decimals">
 			<option value="auto">Automatisch</option>
@@ -165,13 +174,13 @@
 		</div>
 	</div>
 
-	<div class="row"><label class="l">Layout</label>
+	<div class="row no-printer"><label class="l">Layout</label>
 		<div class="seg" id="segLayout">
 			<button data-v="auto">Auto</button><button data-v="icon">Icon</button><button data-v="value">Wert</button><button data-v="iconOnly">Nur Icon</button>
 		</div>
 	</div>
 
-	<div class="row"><label class="l">Icon</label>
+	<div class="row no-printer"><label class="l">Icon</label>
 		<div class="iconrow"><div class="iconbox" id="iconBox"></div><div class="nm" id="iconName"></div><span class="x hidden" id="iconClear" title="Automatisch">✕</span></div>
 		<div class="iconrow" style="margin-top:6px"><div class="iconbox" id="iconOffBox"></div><div class="nm" id="iconOffName"></div><span class="x hidden" id="iconOffClear" title="Gleiches Icon">✕</span></div>
 		<div class="panel hidden" id="iconPanel">
@@ -210,7 +219,7 @@
 			<select id="font">
 				<option value="default">Standard</option><option value="rounded">Abgerundet</option><option value="condensed">Schmal</option><option value="mono">Monospace</option><option value="serif">Serif</option>
 			</select></div>
-		<div><label class="l" for="border">Rahmen</label>
+		<div class="no-printer"><label class="l" for="border">Rahmen</label>
 			<select id="border"><option value="none">Kein Rahmen</option><option value="active">Wenn aktiv</option><option value="always">Immer</option></select></div>
 	</div>
 	<div id="borderOpts" class="hidden">
@@ -218,14 +227,14 @@
 		<div class="row"><label class="l">Eckenrundung</label><div class="rangerow"><input type="range" id="borderRadius" min="0" max="40" step="1" /><span id="borderRadiusV"></span></div></div>
 	</div>
 	<div class="row"><label class="l">Größe Wert / Text</label><div class="rangerow"><input type="range" id="valueScale" min="0.6" max="1.5" step="0.05" /><span id="valueScaleV"></span></div></div>
-	<div class="row"><label class="l">Größe Icon</label><div class="rangerow"><input type="range" id="iconScale" min="0.6" max="1.5" step="0.05" /><span id="iconScaleV"></span></div></div>
+	<div class="row no-printer"><label class="l">Größe Icon</label><div class="rangerow"><input type="range" id="iconScale" min="0.6" max="1.5" step="0.05" /><span id="iconScaleV"></span></div></div>
 
-	<div class="row"><label class="l">Beschriftung</label>
+	<div class="row no-printer"><label class="l">Beschriftung</label>
 		<div class="seg" id="segLabel"><button data-v="bottom">Unten</button><button data-v="top">Oben</button><button data-v="none">Ausblenden</button></div>
 	</div>
 	<div class="row checks">
-		<label><input type="checkbox" id="showState" /> Zustand / Wert anzeigen</label>
-		<label><input type="checkbox" id="glow" /> Leuchten, wenn aktiv</label>
+		<label class="no-printer"><input type="checkbox" id="showState" /> Zustand / Wert anzeigen</label>
+		<label><input type="checkbox" id="glow" /> <span class="no-printer">Leuchten, wenn aktiv</span><span class="only-printer">Hintergrund in Statusfarbe</span></label>
 		<label><input type="checkbox" id="holdDot" /> Punkt für „Halten“-Aktion zeigen</label>
 	</div>
 	<details class="row" id="calibBox">
@@ -271,6 +280,10 @@ const PI_EN = {
 	"Feinjustierung für": "Fine-tune for", "dieses Gerät": "this device",
 	"Verschiebt alle HA-Deck-Tasten auf diesem Gerätetyp (inkl. Untermenü), falls sie nicht mittig sitzen. Feinste Stufe: ¼ – auf dem XL etwa ⅙ Bildpunkt, auf 15 Tasten etwa ⅛.": "Shifts all HA Deck keys on this device type (incl. submenu) if they don’t look centered. Finest step: ¼ – about ⅙ pixel on the XL, ⅛ on 15-key decks.",
 	"Horizontal": "Horizontal", "Vertikal": "Vertical", "Zurücksetzen": "Reset",
+	"Drucker": "Printer", "Zeitangabe": "Time", "Restzeit": "Remaining time", "Uhrzeit, wann fertig": "Time of completion",
+	"Hintergrund in Statusfarbe": "Background in state color", "Suche Drucker …": "Looking for printers …",
+	"Kein Drucker gefunden. Nötig ist die Integration „Bambu Lab“ in Home Assistant.": "No printer found. The “Bambu Lab” integration is required in Home Assistant.",
+	"Drucker nicht mehr vorhanden": "Printer no longer available", "Licht des Druckers": "Printer light",
 	// JS strings
 	"Aktion": "Action", "Akzent (an)": "Accent (on)", "Akzent (aus)": "Accent (off)", "Hintergrund": "Background", "Text": "Text",
 	"Alle": "All", "Allgemein": "General", "Andere Entität": "Other entity", "Angezeigte Entität": "Displayed entity",
@@ -328,6 +341,11 @@ let entities = [];          // [[id, name, value], …]
 let entityMap = new Map();
 let services = {};          // domain -> [[service, name], …]
 let status = { status: "connecting", text: "" };
+let printers = null;        // [{ id, label, light }, …], null = not loaded yet
+const isPrinter = () => /\.printer$/.test(actionUUID || "");
+const curPrinter = () => (settings.printer ? printers?.find((p) => p.id === settings.printer) : printers?.[0]);
+/** Entity that press/hold act on by default */
+const baseEntity = () => (isPrinter() ? curPrinter()?.light : settings.entity) || "";
 
 function send(event, payload) {
 	if (!sd || sd.readyState !== 1) return;
@@ -348,6 +366,7 @@ window.connectElgatoStreamDeckSocket = function (port, uuid, registerEvent, info
 	try {
 		const ai = JSON.parse(actionInfo);
 		actionUUID = ai.action;
+		document.body.classList.toggle("printer", isPrinter());
 		settings = ai.payload?.settings || {};
 	} catch {}
 	sd = new WebSocket("ws://127.0.0.1:" + port);
@@ -390,6 +409,9 @@ function onPluginMessage(m) {
 	} else if (m.type === "iconPaths") {
 		Object.assign(iconCache, m.map || {});
 		renderLook();
+	} else if (m.type === "printers") {
+		printers = m.printers || [];
+		renderAll();
 	} else if (m.type === "entities") {
 		entities = m.entities || [];
 		entityMap = new Map(entities.map((e) => [e[0], e]));
@@ -553,7 +575,7 @@ function buildGesture(key, title, iconSvg, defaultMode) {
 	const t = el("div", "gtitle"); t.innerHTML = iconSvg; t.append(title);
 	box.append(t);
 
-	const defCfg = () => ({ mode: key === "hold" ? (MENU_DOMAINS.has(domainOf(settings.entity)) ? "submenu" : "none") : defaultMode, entity: "", service: "", data: "" });
+	const defCfg = () => ({ mode: key === "hold" ? (!isPrinter() && MENU_DOMAINS.has(domainOf(settings.entity)) ? "submenu" : "none") : defaultMode, entity: "", service: "", data: "" });
 	const cfg = () => settings[key] || defCfg();
 	const mut = () => (settings[key] ||= defCfg());
 
@@ -607,7 +629,8 @@ function buildGesture(key, title, iconSvg, defaultMode) {
 	function draw() {
 		const c = cfg();
 		if (c.entity) otherMode = true;
-		const target = c.entity || settings.entity || "";
+		const target = c.entity || baseEntity();
+		bSame.textContent = T(isPrinter() ? "Licht des Druckers" : "Angezeigte Entität");
 		const d = domainOf(target);
 		const none = c.mode === "none";
 		bSame.classList.toggle("on", !otherMode);
@@ -918,7 +941,7 @@ function renderLook() {
 	$("bgDimV").textContent = T(Math.round(dim * 100) + " %");
 	$("font").value = effective("font", "default");
 	$("border").value = effective("border", "none");
-	$("borderOpts").classList.toggle("hidden", $("border").value === "none");
+	$("borderOpts").classList.toggle("hidden", !isPrinter() && $("border").value === "none");
 	const bw = effective("borderWidth", 5), br = effective("borderRadius", 14);
 	if (document.activeElement !== $("borderWidth")) $("borderWidth").value = bw;
 	if (document.activeElement !== $("borderRadius")) $("borderRadius").value = br;
@@ -971,6 +994,8 @@ function setup() {
 		const rest = el.value.slice(0, el.selectionStart) + el.value.slice(el.selectionEnd);
 		if (e.key === "Enter" && !e.isComposing && rest.split("\n").length >= MAX_LABEL_LINES) e.preventDefault();
 	};
+	$("printer").onchange = () => { settings.printer = $("printer").value; save(true); renderAll(); };
+	$("time").onchange = () => { settings.time = $("time").value; save(true); };
 	$("decimals").onchange = () => { settings.decimals = $("decimals").value; save(true); };
 	$("connPill").onclick = () => toggleConn();
 	$("connectBtn").onclick = () => {
@@ -1016,13 +1041,24 @@ function sizeLabel() {
 	el.rows = Math.min(MAX_LABEL_LINES, el.value.split("\n").length);
 }
 
+function renderPrinter() {
+	const sel = $("printer"), cur = curPrinter();
+	sel.innerHTML = "";
+	(printers || []).forEach((p) => { const o = el("option"); o.textContent = p.label; o.value = p.id; sel.append(o); });
+	if (!cur) { const o = el("option", "", !printers ? "Suche Drucker …" : settings.printer ? "Drucker nicht mehr vorhanden" : "–"); o.value = settings.printer || ""; sel.prepend(o); }
+	sel.value = cur?.id ?? (settings.printer || "");
+	$("printerHint").textContent = T(printers && !printers.length ? "Kein Drucker gefunden. Nötig ist die Integration „Bambu Lab“ in Home Assistant." : "");
+	$("time").value = settings.time || "remaining";
+}
+
 function renderAll() {
 	if (!p1) return;
+	renderPrinter();
 	p1.draw(); p2.draw();
 	if (document.activeElement !== $("label")) $("label").value = settings.label || "";
 	sizeLabel();
 	const e = entityMap.get(settings.entity);
-	$("label").placeholder = e ? e[1] : T("Automatisch");
+	$("label").placeholder = (isPrinter() ? curPrinter()?.label : e?.[1]) || T("Automatisch");
 	$("decimals").value = settings.decimals || "auto";
 	Object.values(gestureUI).forEach((g) => g.draw());
 	renderLook();

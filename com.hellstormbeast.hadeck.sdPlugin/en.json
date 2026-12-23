@@ -6,6 +6,10 @@
 		"Name": "Home Assistant entity",
 		"Tooltip": "Shows a Home Assistant entity and triggers actions on press or hold."
 	},
+	"com.hellstormbeast.hadeck.printer": {
+		"Name": "Bambu Lab printer",
+		"Tooltip": "Shows state, progress and remaining time of a Bambu Lab printer from Home Assistant."
+	},
 	"com.hellstormbeast.hadeck.slot": {
 		"Name": "Submenu slot",
 		"Tooltip": "Used by the HA Deck submenu."

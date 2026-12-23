@@ -10,6 +10,9 @@ A Stream Deck plugin that puts sensors, switches, lights, thermostats and everyt
 ## Features
 
 - **Any entity as a key**: sensors with value and unit, lights in their actual color, battery levels with a color scale, thermostats with current and target temperature, weather, locks, covers, media players and more. A key can optionally show **two values**, e.g. CPU and GPU.
+- **Bambu Lab printers**: a dedicated key with state, progress running around the edge, remaining time (or time of completion) and chamber light. A press toggles the light. Requires the [Bambu Lab integration](https://github.com/greghesp/ha-bambulab) in Home Assistant.
+
+  ![Printer key states](docs/printer-keys.png)
 - **Live**: values and states update instantly via the Home Assistant WebSocket API.
 - **Press and hold**: set a separate action for each gesture, even on a different entity. Example: the key shows the temperature, a press toggles the light, holding starts a scene.
 - **Submenus**: holding opens a separate page, depending on the device type with
@@ -42,6 +45,8 @@ A Stream Deck plugin that puts sensors, switches, lights, thermostats and everyt
 4. At the top of the settings, enter your Home Assistant **address** (e.g. `192.168.1.20`) and a **long-lived access token** once, then click **Connect**. You create the token in HA under *Profile → Security → Long-lived access tokens*.
 5. Pick an entity.
 
+For a Bambu Lab printer, use the **“Bambu Lab printer”** action instead. It finds your printer by itself.
+
 The first time you open a submenu, the Stream Deck app asks whether to install the bundled menu profile. Confirm it.
 
 **Requirements:** Stream Deck 7.1 or newer, macOS 12+ or Windows 10+, Home Assistant reachable on your local network or via HTTPS.
@@ -72,6 +77,7 @@ npm run link       # for development: link the plugin folder directly into Strea
 | `src/plugin.js` | Stream Deck logic: keys, press/hold, submenus, settings page |
 | `src/ha.js` | Home Assistant WebSocket client with automatic reconnect |
 | `src/look.js` | Icons, colors, state texts and number format per entity |
+| `src/printer.js` | Finds Bambu Lab printers and reads their state |
 | `src/render.js` | Draws the keys as SVG (layouts, styles, borders) |
 | `src/menu.js` | Submenu layouts per device type |
 | `src/icons.js` | Icon search across Material Design Icons |

@@ -18,7 +18,15 @@ const states = [
 	{ entity_id: "sensor.wz_temp", state: "21.4", attributes: { device_class: "temperature", unit_of_measurement: "°C", friendly_name: "Wohnzimmer" } },
 	{ entity_id: "light.buero", state: "on", attributes: { friendly_name: "Büro Licht", brightness: 128, supported_color_modes: ["color_temp", "xy"], color_mode: "color_temp", color_temp_kelvin: 2700, min_color_temp_kelvin: 2200, max_color_temp_kelvin: 6500 } },
 	{ entity_id: "climate.wz", state: "heat", attributes: { friendly_name: "Heizung", hvac_modes: ["heat", "off"], temperature: 21, current_temperature: 20.1, target_temp_step: 0.5, min_temp: 5, max_temp: 30 } },
+	{ entity_id: "sensor.p_status", state: "running", attributes: {} },
+	{ entity_id: "sensor.p_prozent", state: "57", attributes: { unit_of_measurement: "%" } },
+	{ entity_id: "sensor.p_rest", state: "2.6167", attributes: { unit_of_measurement: "h" } },
+	{ entity_id: "sensor.p_schritt", state: "printing", attributes: {} },
+	{ entity_id: "light.p_licht", state: "on", attributes: {} },
 ];
+const bambu = (ei, tk, di = "prn") => ({ ei, tk, di, pl: "bambu_lab" });
+const registry = [{ ei: "light.buero", pl: "hue", di: "x" }, bambu("sensor.ams_feuchte", "humidity", "ams"), bambu("sensor.p_status", "print_status"), bambu("sensor.p_prozent", "print_progress"),
+	bambu("sensor.p_rest", "remaining_time"), bambu("sensor.p_schritt", "stage"), bambu("light.p_licht", "chamber_light")];
 const calls = [];
 let haSock;
 const ha = new WebSocketServer({ port: HA_PORT });
@@ -31,6 +39,8 @@ ha.on("connection", (ws) => {
 		const res = (result) => ws.send(JSON.stringify({ id: msg.id, type: "result", success: true, result }));
 		if (msg.type === "get_states") res(states);
 		else if (msg.type === "get_services") res({ light: { turn_on: { name: "Einschalten" }, toggle: { name: "Umschalten" } } });
+		else if (msg.type === "config/entity_registry/list_for_display") res({ entity_categories: {}, entities: registry });
+		else if (msg.type === "config/device_registry/list") res([{ id: "prn", name: "P2S_00M00A000000000", model: "P2S" }, { id: "ams", name: "AMS", model: "AMS" }]);
 		else if (msg.type === "subscribe_events") res(null);
 		else if (msg.type === "call_service") { calls.push(msg); res({}); }
 	});
@@ -134,6 +144,35 @@ try {
 		await press(ACTION, "k3", heat, 700, 2, 0);
 		await press(SLOT, "s30", {}, 50, 3, 0);
 		assert.deepEqual([lastCall().service, lastCall().service_data], ["set_temperature", { temperature: 21.5 }]);
+	});
+
+	const PRINTER = "com.hellstormbeast.hadeck.printer";
+	const setState = async (entity_id, state) => {
+		const s = states.find((x) => x.entity_id === entity_id);
+		haSock.send(JSON.stringify({ type: "event", event: { event_type: "state_changed", data: { entity_id, new_state: { ...s, state } } } }));
+		await sleep(200);
+	};
+	const pTexts = () => [...images("p1").at(-1).matchAll(/<text[^>]*>([^<]*)/g)].map((m) => m[1]);
+	const L = (de, en) => (LANG === "de" ? de : en);
+	await check("Drucker: Modell, Status, Fortschritt, Restzeit", async () => {
+		ev("willAppear", PRINTER, "p1", {}, 4, 0);
+		await sleep(250);
+		assert.deepEqual(pTexts(), ["P2S", L("DRUCKT", "PRINTING"), "57%", "2h 37m"]);
+	});
+	await check("Drucker: Zwischenschritt, Pause, fertig, offline", async () => {
+		await setState("sensor.p_schritt", "auto_bed_leveling");
+		assert.equal(pTexts()[1], L("NIVELLIERT", "LEVELING"));
+		await setState("sensor.p_schritt", "printing");
+		await setState("sensor.p_status", "pause");
+		assert.equal(pTexts()[1], L("PAUSE", "PAUSE"));
+		await setState("sensor.p_status", "finish");
+		assert.deepEqual(pTexts(), ["P2S", L("FERTIG", "FINISHED"), "100%"]);
+		await setState("sensor.p_status", "unavailable");
+		assert.deepEqual(pTexts(), ["P2S", "OFFLINE"]);
+	});
+	await check("Drucker: Drücken schaltet das Licht", async () => {
+		await press(PRINTER, "p1", {}, 80, 4, 0);
+		assert.deepEqual([lastCall().domain, lastCall().service, lastCall().target], ["light", "toggle", { entity_id: "light.p_licht" }]);
 	});
 
 	await check("Feinjustierung verschiebt Tasten", async () => {

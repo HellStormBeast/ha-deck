@@ -1,8 +1,9 @@
 // Renders 144x144 SVG key images. All entity renderers accept a `st` (style) object:
 // { layout, icon, iconOff, bg, bgImage, bgDim, accentOn, accentOff, text, font, valueScale,
 //   iconScale, labelPos, showState, glow, border }
-import { T } from "./i18n.js";
-import { mdiFire, mdiPower, mdiSnowflake, mdiThermostat, mdiWaterPercent, mdiWindowOpenVariant } from "@mdi/js";
+import { T, locale } from "./i18n.js";
+import { formatMinutes } from "./printer.js";
+import { mdiAlert, mdiFire, mdiLightbulbOffOutline, mdiLightbulbOn, mdiPrinter3d, mdiPower, mdiSnowflake, mdiThermostat, mdiWaterPercent, mdiWindowOpenVariant } from "@mdi/js";
 
 const FONTS = {
 	default: ["Helvetica Neue, Helvetica, Arial, sans-serif", 1],
@@ -260,6 +261,70 @@ export function renderDouble(d1, d2, label, opts = {}, style) {
 	body += `<line x1="14" x2="130" y1="${top + rowH}" y2="${top + rowH}" stroke="${S.textCustom ? S.text : "#2a3038"}" stroke-opacity="${S.textCustom ? 0.25 : 1}" stroke-width="1.5"/>`;
 	body += marks(opts);
 	return frame(S.accentOn || "#ffffff", false, body, S);
+}
+
+/** Rounded rectangle starting at the top center, clockwise, cut off at `share` (0–1).
+ *  Computed by hand because not every SVG renderer supports pathLength. */
+function ringPath(inset, r, share) {
+	const a = inset, b = W - inset, m = W / 2, f = (v) => v.toFixed(2);
+	const side = b - a - 2 * r, half = side / 2, arc = (Math.PI * r) / 2;
+	// [length, point at distance d as SVG command]
+	const line = (x, y, dx, dy, len) => [len, (d) => `L${f(x + dx * d)} ${f(y + dy * d)}`];
+	const corner = (cx, cy, start) => [arc, (d) => { const t = start + (r ? d / r : 0); return `A${f(r)} ${f(r)} 0 0 1 ${f(cx + r * Math.cos(t))} ${f(cy + r * Math.sin(t))}`; }];
+	const q = Math.PI / 2;
+	const segs = [
+		line(m, a, 1, 0, half), corner(b - r, a + r, -q), line(b, a + r, 0, 1, side), corner(b - r, b - r, 0),
+		line(b - r, b, -1, 0, side), corner(a + r, b - r, q), line(a, b - r, 0, -1, side), corner(a + r, a + r, 2 * q), line(a + r, a, 1, 0, half),
+	];
+	let left = segs.reduce((s, [l]) => s + l, 0) * share;
+	let d = `M${f(m)} ${f(a)}`;
+	for (const [len, at] of segs) {
+		if (left <= 0.01) break;
+		if (len > 0) d += at(Math.min(len, left));
+		left -= len;
+	}
+	return share >= 1 ? d + "Z" : d;
+}
+
+const PRINTER_COLOR = { print: "#FF8A80", prepare: "#64B5F6", pause: "#FFD54F", done: "#4ADE9B", idle: "#4ADE9B", error: "#FF3B30", offline: "#78909C" };
+
+/** Printer key: name, light, state, progress and time, with the progress running around the edge.
+ *  d comes from describePrinter(); opts.time: "remaining" | "end" */
+export function renderPrinter(d, label, opts = {}, style) {
+	const S = useStyle(style);
+	const own = { print: S.accentOn, prepare: S.accentOn, done: S.accentOff, idle: S.accentOff }[d.kind];
+	const accent = own || PRINTER_COLOR[d.kind];
+	const w = S.borderWidth, inset = w / 2 + 2;
+	const ring = S.borderColor || accent;
+	const x = Math.max(18, w + 11), right = W - x;
+	const t = (y, size, weight, fill, s) => `<text x="${x}" y="${y}" font-family="${FONT}" font-weight="${weight}" font-size="${size}" ${fill}>${esc(s)}</text>`;
+	let body = "";
+	if (S.glow && !S.bgImage) body += `<defs><linearGradient id="p" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${accent}" stop-opacity="0.3"/><stop offset="1" stop-color="${accent}" stop-opacity="0.04"/></linearGradient></defs><rect width="${W}" height="${W}" fill="url(#p)"/>`;
+
+	const r = Math.max(0, S.borderRadius + 6 - inset);
+	const stroke = (share, o) => `<path d="${ringPath(inset, r, share)}" fill="none" stroke="${ring}" stroke-opacity="${o}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+	body += stroke(1, 0.2);
+	if (d.progress > 0) body += stroke(d.progress / 100, 1);
+
+	const name = labelLines(label).join(" ");
+	const badgeIcon = d.alert ? [mdiAlert, "#FF3B30"] : d.light === "on" ? [mdiLightbulbOn, "#FFD54F"] : d.light === "off" ? [mdiLightbulbOffOutline, "#8d97a1"] : null;
+	body += t(36, 17, 700, `fill="${accent}"`, fit(name, 17, right - x - (badgeIcon ? 26 : 0), true));
+	if (badgeIcon) body += icon(badgeIcon[0], right - 21, 18, 23, badgeIcon[1]);
+
+	const status = d.text.toLocaleUpperCase(locale());
+	const ss = fitSize(status, 20, 12, right - x, true);
+	body += t(60, ss, 700, `fill="${S.text}"`, fit(status, ss, right - x, true));
+	if (d.progress != null) {
+		const pct = `${Math.round(d.progress)}%`;
+		body += t(96, fitSize(pct, Math.round(36 * S.valueScale), 16, right - x, true), 700, `fill="${S.text}"`, pct);
+		const time = opts.time === "end" && d.end
+			? "→ " + d.end.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" })
+			: d.minutes != null ? formatMinutes(d.minutes) : "";
+		if (time) body += t(121, fitSize(time, 19, 12, right - x - (opts.hasHold ? 10 : 0), true), 600, `fill="${S.text}" fill-opacity="0.82"`, time);
+	} else body += icon(mdiPrinter3d, x - 3, 72, 50, accent, 0.9);
+	if (opts.hasHold) body += `<circle cx="${right - 3}" cy="117" r="3.5" fill="#8d97a1"/>`;
+	if (opts.disconnected) body += badge();
+	return frame(accent, false, body, { ...S, border: "none", glow: false });
 }
 
 /** Message key (not configured / not connected) */

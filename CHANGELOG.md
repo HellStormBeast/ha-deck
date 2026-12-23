@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.9.0
+- New "Bambu Lab printer" key: state, progress running around the edge, remaining time (or time of completion) and chamber light; press toggles the light
+
 ## 1.8.0
 - Multi-line labels: press Enter in the label field (up to 3 lines); icon and value shrink to make room
 

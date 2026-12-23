@@ -1,9 +1,10 @@
 import streamDeck, { SingletonAction } from "@elgato/streamdeck";
-import { mdiLanDisconnect, mdiPlusCircleOutline, mdiHomeAssistant, mdiKeyAlert } from "@mdi/js";
+import { mdiLanDisconnect, mdiPlusCircleOutline, mdiHomeAssistant, mdiKeyAlert, mdiPrinter3d, mdiPrinter3dOff } from "@mdi/js";
 import { HAClient } from "./ha.js";
 import { describe, defaultService, STATELESS_DOMAINS } from "./look.js";
-import { renderSingle, renderDouble, renderMessage, renderControl, renderBlank, toDataUrl, withOffset } from "./render.js";
+import { renderSingle, renderDouble, renderPrinter, renderMessage, renderControl, renderBlank, toDataUrl, withOffset } from "./render.js";
 import { buildMenu, controlAt, MENU_DOMAINS } from "./menu.js";
+import { findPrinters, describePrinter, printerEntities } from "./printer.js";
 import { iconPath, searchIcons } from "./icons.js";
 import { T, tr, setLang } from "./i18n.js";
 
@@ -17,6 +18,7 @@ try {
 import { mdiArrowLeft } from "@mdi/js";
 
 const ACTION_UUID = "com.hellstormbeast.hadeck.entity";
+const PRINTER_UUID = "com.hellstormbeast.hadeck.printer";
 const SLOT_UUID = "com.hellstormbeast.hadeck.slot";
 const MENU_IDLE_MS = 30000;
 const MENU_PROFILES = { 8: "profiles/menu-xl", 5: "profiles/menu-15" };
@@ -49,13 +51,20 @@ function styleFor(s) {
 const holdCfg = (s) => s?.hold ?? (s?.entity && MENU_DOMAINS.has(s.entity.split(".")[0]) ? { mode: "submenu" } : { mode: "none" });
 const hasHold = (s) => holdCfg(s).mode !== "none";
 
+/** Bambu Lab printers known to Home Assistant; null while the registry is still loading */
+let printers = null;
+/** Printer of a key; the first one until something else is chosen */
+const printerOf = (s) => (s?.printer ? printers?.find((p) => p.id === s.printer) : printers?.[0]);
+/** Entity that press/hold act on by default: the shown entity, or the printer's light */
+const mainEntity = (k) => (k.printer ? printerOf(k.settings)?.light : k.settings.entity);
+
 function render(ctx) {
 	const k = keys.get(ctx);
 	if (!k) return;
 	const s = k.settings || {};
 	let svg;
 	const connected = ha.status === "connected";
-	if (!s.entity) {
+	if (!s.entity && !k.printer) {
 		svg = renderMessage(mdiPlusCircleOutline, T("Entität wählen"), T("in Einstellungen"), "#42A5F5");
 	} else if (!connected && ha.states.size === 0) {
 		svg = ha.status === "unconfigured"
@@ -63,6 +72,13 @@ function render(ctx) {
 			: ha.status === "auth_failed"
 				? renderMessage(mdiKeyAlert, T("Token ungültig"), T("Einstellungen prüfen"), "#EF5350")
 				: renderMessage(mdiLanDisconnect, T("Keine Verbindung"), T("zu HA"), "#EF5350");
+	} else if (k.printer) {
+		const p = printerOf(s);
+		svg = p
+			? renderPrinter(describePrinter(p, ha.states), s.label?.trim() || p.label, { hasHold: hasHold(s) && s.style?.holdDot !== false, disconnected: !connected, time: s.time }, styleFor(s))
+			: printers
+				? renderMessage(mdiPrinter3dOff, T("Kein Drucker"), T("in HA gefunden"), "#90A4AE")
+				: renderMessage(mdiPrinter3d, T("Suche Drucker"), T("in HA …"), "#90A4AE");
 	} else {
 		const label = s.label?.trim() ? s.label.trim() : undefined;
 		const d1 = describe(ha.states.get(s.entity), s.decimals);
@@ -93,7 +109,8 @@ const renderAll = () => keys.forEach((_, ctx) => render(ctx));
 async function runGesture(k, cfg) {
 	if (!cfg || !cfg.mode || cfg.mode === "none") return;
 	const s = k.settings;
-	const target = cfg.entity || s.entity;
+	const main = mainEntity(k);
+	const target = cfg.entity || main;
 	if (cfg.mode === "submenu") return openMenu(k.action, target);
 	try {
 		let domain, service, data = {};
@@ -109,7 +126,7 @@ async function runGesture(k, cfg) {
 		if (!domain || !service) return;
 		await ha.callService(domain, service, data, target ? { entity_id: target } : undefined);
 		const tDomain = target?.split(".")[0];
-		if (STATELESS_DOMAINS.has(domain) || STATELESS_DOMAINS.has(tDomain) || (target && target !== s.entity && target !== s.entity2)) {
+		if (STATELESS_DOMAINS.has(domain) || STATELESS_DOMAINS.has(tDomain) || (target && target !== main && target !== s.entity2)) {
 			await k.action.showOk();
 		}
 	} catch (e) {
@@ -120,9 +137,10 @@ async function runGesture(k, cfg) {
 
 class EntityKey extends SingletonAction {
 	manifestId = ACTION_UUID;
+	printer = false;
 
 	onWillAppear(ev) {
-		keys.set(ev.action.id, { action: ev.action, settings: ev.payload.settings || {}, lastSvg: null });
+		keys.set(ev.action.id, { action: ev.action, printer: this.printer, settings: ev.payload.settings || {}, lastSvg: null });
 		render(ev.action.id);
 	}
 
@@ -164,6 +182,12 @@ class EntityKey extends SingletonAction {
 	}
 }
 
+
+/** Bambu Lab printer: same behavior as an entity key, different picture */
+class PrinterKey extends EntityKey {
+	manifestId = PRINTER_UUID;
+	printer = true;
+}
 
 // ---- Submenu ---------------------------------------------------------------
 
@@ -370,11 +394,16 @@ function sendEntities() {
 	toPI({ type: "entities", entities: entityList(), services: serviceList() });
 }
 
+function sendPrinters() {
+	if (printers) toPI({ type: "printers", printers: printers.map(({ id, label, light }) => ({ id, label, light })) });
+}
+
 streamDeck.ui.onSendToPlugin(async (ev) => {
 	const msg = ev.payload || {};
 	if (msg.type === "hello") {
 		sendStatus();
 		sendEntities();
+		sendPrinters();
 		toPI({ type: "defaultStyle", style: globals.style || null });
 		const k = keys.get(ev.action.id);
 		if (k) { k.lastPreview = null; render(ev.action.id); sendDevice(k.action); }
@@ -438,8 +467,18 @@ ha.on("ready", () => {
 	renderAll();
 	renderSlots();
 });
+ha.on("registry", () => {
+	printers = findPrinters(ha.registry, ha.devices);
+	sendPrinters();
+	keys.forEach((k, ctx) => k.printer && render(ctx));
+});
 ha.on("state", (id) => {
 	keys.forEach((k, ctx) => {
+		if (k.printer) {
+			const p = printerOf(k.settings);
+			if (p && printerEntities(p).includes(id)) render(ctx);
+			return;
+		}
 		if (k.settings.entity === id || k.settings.entity2 === id) render(ctx);
 	});
 	menus.forEach((mnu, dev) => mnu.entity === id && renderSlots(dev));
@@ -452,6 +491,7 @@ streamDeck.settings.onDidReceiveGlobalSettings((ev) => {
 });
 
 streamDeck.actions.registerAction(new EntityKey());
+streamDeck.actions.registerAction(new PrinterKey());
 streamDeck.actions.registerAction(new MenuSlot());
 await streamDeck.connect();
 globals = (await streamDeck.settings.getGlobalSettings()) || {};
