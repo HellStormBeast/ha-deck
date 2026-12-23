@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.8.0
+- Multi-line labels: press Enter in the label field (up to 3 lines); icon and value shrink to make room
+
 ## 1.7.0
 - English translation – the plugin follows the Stream Deck app language
 - Product images based on Elgato's official Stream Deck templates

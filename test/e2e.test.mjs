@@ -83,6 +83,13 @@ try {
 		await sleep(250);
 		assert.ok(images("k1").at(-1).includes(`22${DEC}9`));
 	});
+	await check("Mehrzeilige Beschriftung (max. 3 Zeilen)", async () => {
+		const texts = () => [...images("k4").at(-1).matchAll(/<text[^>]*>([^<]*)/g)].map((m) => m[1]);
+		ev("willAppear", ACTION, "k4", { entity: "light.buero", label: "Büro\nDecke\n\nLinks\nVier" }, 3, 0);
+		await sleep(250);
+		for (const l of ["Büro", "Decke", "Links"]) assert.ok(texts().includes(l), `Zeile fehlt: ${l}`);
+		assert.ok(!texts().includes("Vier"));
+	});
 	await check("Drücken schaltet andere Entität", async () => {
 		await press(ACTION, "k1", sensor);
 		assert.deepEqual([lastCall().domain, lastCall().service, lastCall().target], ["light", "toggle", { entity_id: "light.buero" }]);

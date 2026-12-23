@@ -21,6 +21,7 @@
 	}
 	input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 	textarea { resize: vertical; min-height: 54px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; }
+	#label { display: block; resize: none; min-height: 0; overflow: hidden; font: inherit; }
 	button { background: var(--field); color: var(--text); border: 0; border-radius: 6px; padding: 6px 10px; font: inherit; cursor: pointer; }
 	button:hover { background: var(--field-hover); }
 	button.primary { background: var(--accent); color: #fff; font-weight: 600; }
@@ -137,7 +138,8 @@
 <div class="grid2 row">
 	<div>
 		<label class="l" for="label">Beschriftung</label>
-		<input type="text" id="label" placeholder="Automatisch" />
+		<textarea id="label" rows="1" placeholder="Automatisch"></textarea>
+		<div class="hint">Enter = neue Zeile (max. 3)</div>
 	</div>
 	<div>
 		<label class="l" for="decimals">Nachkommastellen</label>
@@ -252,7 +254,7 @@ const PI_EN = {
 	"Langlebiger Zugangstoken": "Long-lived access token", "Token einfügen": "Paste token",
 	"In HA: Profil (unten links) → Sicherheit → „Langlebige Zugangstoken“ → Token erstellen.": "In HA: Profile (bottom left) → Security → “Long-lived access tokens” → Create token.",
 	"Verbinden": "Connect", "Anzeige": "Display", "Zweiter Wert": "Second value", "(optional, z. B. CPU + GPU)": "(optional, e.g. CPU + GPU)",
-	"Beschriftung": "Label", "Automatisch": "Automatic", "Nachkommastellen": "Decimals", "Aktionen": "Actions", "Aussehen": "Appearance",
+	"Beschriftung": "Label", "Enter = neue Zeile (max. 3)": "Enter = new line (max. 3)", "Automatisch": "Automatic", "Nachkommastellen": "Decimals", "Aktionen": "Actions", "Aussehen": "Appearance",
 	"Als Standard für alle Tasten": "Use as default for all keys", "Aussehen dieser Taste zurücksetzen": "Reset this key’s appearance",
 	"Standard-Stil für alle entfernen": "Remove default style", "Layout": "Layout", "Auto": "Auto", "Icon": "Icon", "Wert": "Value",
 	"Nur Icon": "Icon only", "Gleiches Icon": "Same icon",
@@ -957,7 +959,18 @@ function setup() {
 		buildGesture("hold", "Beim Halten", ICON_HOLD, "none"),
 	);
 	setupLook();
-	$("label").oninput = () => { settings.label = $("label").value; save(); };
+	$("label").oninput = () => {
+		const el = $("label"), lines = el.value.split("\n");
+		if (lines.length > MAX_LABEL_LINES) el.value = lines.slice(0, MAX_LABEL_LINES).join("\n");
+		settings.label = el.value;
+		sizeLabel();
+		save();
+	};
+	$("label").onkeydown = (e) => {
+		const el = $("label");
+		const rest = el.value.slice(0, el.selectionStart) + el.value.slice(el.selectionEnd);
+		if (e.key === "Enter" && !e.isComposing && rest.split("\n").length >= MAX_LABEL_LINES) e.preventDefault();
+	};
 	$("decimals").onchange = () => { settings.decimals = $("decimals").value; save(true); };
 	$("connPill").onclick = () => toggleConn();
 	$("connectBtn").onclick = () => {
@@ -996,12 +1009,20 @@ function renderConn() {
 	}
 }
 
+/** The label field grows with its lines */
+const MAX_LABEL_LINES = 3;
+function sizeLabel() {
+	const el = $("label");
+	el.rows = Math.min(MAX_LABEL_LINES, el.value.split("\n").length);
+}
+
 function renderAll() {
 	if (!p1) return;
 	p1.draw(); p2.draw();
 	if (document.activeElement !== $("label")) $("label").value = settings.label || "";
+	sizeLabel();
 	const e = entityMap.get(settings.entity);
-	$("label").placeholder = e ? e[1] : "Automatisch";
+	$("label").placeholder = e ? e[1] : T("Automatisch");
 	$("decimals").value = settings.decimals || "auto";
 	Object.values(gestureUI).forEach((g) => g.draw());
 	renderLook();
