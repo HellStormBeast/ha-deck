@@ -327,6 +327,22 @@ export function renderPrinter(d, label, opts = {}, style) {
 	return frame(accent, false, body, { ...S, border: "none", glow: false });
 }
 
+/** Filament colors, one row per AMS unit (from describeAms) */
+export function renderAms(units) {
+	const rows = units.slice(0, 4), h = Math.min(40, (W - 20 - (rows.length - 1) * 8) / rows.length);
+	const top = (W - rows.length * h - (rows.length - 1) * 8) / 2;
+	let body = "";
+	rows.forEach((slots, r) => {
+		const n = Math.min(4, slots.length), w = 25, x0 = (W - n * w - (n - 1) * 7) / 2, y = top + r * (h + 8);
+		slots.slice(0, 4).forEach((s, i) => {
+			const x = x0 + i * (w + 7);
+			if (s.active) body += `<rect x="${x - 4}" y="${y - 4}" width="${w + 8}" height="${h + 8}" rx="9" fill="none" stroke="#4ADE9B" stroke-width="3"/>`;
+			body += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" ${s.empty ? `fill="none" stroke="#4a545e" stroke-width="2" stroke-dasharray="4 4"` : `fill="${s.color}" stroke="#ffffff" stroke-opacity="0.35" stroke-width="1.5"`}/>`;
+		});
+	});
+	return frame("#ffffff", false, body);
+}
+
 /** Message key (not configured / not connected) */
 export function renderMessage(iconPath, title, sub_, color = "#90A4AE") {
 	const S = useStyle();

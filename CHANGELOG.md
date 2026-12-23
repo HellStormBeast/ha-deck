@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.0
+- Printer camera across the whole Stream Deck (XL and 15-key): hold the printer key. The left column shows progress, filament colors of all AMS units and temperatures; press the picture for full screen
+- The camera can be chosen in the key's settings, e.g. a go2rtc stream
+
 ## 1.9.0
 - New "Bambu Lab printer" key: state, progress running around the edge, remaining time (or time of completion) and chamber light; press toggles the light
 

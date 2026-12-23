@@ -1,10 +1,11 @@
 import streamDeck, { SingletonAction } from "@elgato/streamdeck";
-import { mdiLanDisconnect, mdiPlusCircleOutline, mdiHomeAssistant, mdiKeyAlert, mdiPrinter3d, mdiPrinter3dOff } from "@mdi/js";
+import { mdiLanDisconnect, mdiPlusCircleOutline, mdiHomeAssistant, mdiKeyAlert, mdiPrinter3d, mdiPrinter3dOff, mdiCameraOff, mdiCamera } from "@mdi/js";
 import { HAClient } from "./ha.js";
 import { describe, defaultService, STATELESS_DOMAINS } from "./look.js";
-import { renderSingle, renderDouble, renderPrinter, renderMessage, renderControl, renderBlank, toDataUrl, withOffset } from "./render.js";
+import { renderSingle, renderDouble, renderPrinter, renderMessage, renderControl, renderBlank, renderAms, toDataUrl, withOffset } from "./render.js";
 import { buildMenu, controlAt, MENU_DOMAINS } from "./menu.js";
-import { findPrinters, describePrinter, printerEntities } from "./printer.js";
+import { findPrinters, describePrinter, printerEntities, cameraPageEntities, describeAms } from "./printer.js";
+import { fetchPicture, cutTiles, tileSize } from "./camera.js";
 import { iconPath, searchIcons } from "./icons.js";
 import { T, tr, setLang } from "./i18n.js";
 
@@ -21,6 +22,8 @@ const ACTION_UUID = "com.hellstormbeast.hadeck.entity";
 const PRINTER_UUID = "com.hellstormbeast.hadeck.printer";
 const SLOT_UUID = "com.hellstormbeast.hadeck.slot";
 const MENU_IDLE_MS = 30000;
+const CAMERA_IDLE_MS = 600000;
+const CAMERA_FRAME_MS = 500; // at most two pictures per second
 const MENU_PROFILES = { 8: "profiles/menu-xl", 5: "profiles/menu-15" };
 const HOLD_MS = 450;
 
@@ -48,8 +51,8 @@ function styleFor(s) {
 	return st;
 }
 
-const holdCfg = (s) => s?.hold ?? (s?.entity && MENU_DOMAINS.has(s.entity.split(".")[0]) ? { mode: "submenu" } : { mode: "none" });
-const hasHold = (s) => holdCfg(s).mode !== "none";
+const holdCfg = (s, k) => s?.hold ?? (k?.printer ? { mode: "camera" } : s?.entity && MENU_DOMAINS.has(s.entity.split(".")[0]) ? { mode: "submenu" } : { mode: "none" });
+const hasHold = (s, k) => holdCfg(s, k).mode !== "none";
 
 /** Bambu Lab printers known to Home Assistant; null while the registry is still loading */
 let printers = null;
@@ -75,14 +78,14 @@ function render(ctx) {
 	} else if (k.printer) {
 		const p = printerOf(s);
 		svg = p
-			? renderPrinter(describePrinter(p, ha.states), s.label?.trim() || p.label, { hasHold: hasHold(s) && s.style?.holdDot !== false, disconnected: !connected, time: s.time }, styleFor(s))
+			? renderPrinter(describePrinter(p, ha.states), s.label?.trim() || p.label, { hasHold: hasHold(s, k) && s.style?.holdDot !== false, disconnected: !connected, time: s.time }, styleFor(s))
 			: printers
 				? renderMessage(mdiPrinter3dOff, T("Kein Drucker"), T("in HA gefunden"), "#90A4AE")
 				: renderMessage(mdiPrinter3d, T("Suche Drucker"), T("in HA …"), "#90A4AE");
 	} else {
 		const label = s.label?.trim() ? s.label.trim() : undefined;
 		const d1 = describe(ha.states.get(s.entity), s.decimals);
-		const opts = { hasHold: hasHold(s) && s.style?.holdDot !== false, disconnected: !connected };
+		const opts = { hasHold: hasHold(s, k) && s.style?.holdDot !== false, disconnected: !connected };
 		const st = styleFor(s);
 		if (s.entity2) {
 			const d2 = describe(ha.states.get(s.entity2), s.decimals);
@@ -112,6 +115,7 @@ async function runGesture(k, cfg) {
 	const main = mainEntity(k);
 	const target = cfg.entity || main;
 	if (cfg.mode === "submenu") return openMenu(k.action, target);
+	if (cfg.mode === "camera") return openCamera(k);
 	try {
 		let domain, service, data = {};
 		if (cfg.mode === "service" && cfg.service) {
@@ -164,10 +168,10 @@ class EntityKey extends SingletonAction {
 		k.settings = ev.payload.settings || k.settings;
 		k.holdFired = false;
 		clearTimeout(k.holdTimer);
-		if (hasHold(k.settings)) {
+		if (hasHold(k.settings, k)) {
 			k.holdTimer = setTimeout(() => {
 				k.holdFired = true;
-				runGesture(k, holdCfg(k.settings));
+				runGesture(k, holdCfg(k.settings, k));
 			}, HOLD_MS);
 		}
 	}
@@ -213,7 +217,86 @@ function bumpMenu(deviceId) {
 	const mnu = menus.get(deviceId);
 	if (!mnu) return;
 	clearTimeout(mnu.timer);
-	mnu.timer = setTimeout(() => closeMenu(deviceId), MENU_IDLE_MS);
+	mnu.timer = setTimeout(() => closeMenu(deviceId), mnu.camera ? CAMERA_IDLE_MS : MENU_IDLE_MS);
+}
+
+// ---- Camera page ------------------------------------------------------------
+// Left column: back, printer, filaments, temperatures. The rest is the picture;
+// pressing it switches to full screen and back.
+
+async function openCamera(k) {
+	const dev = k.action.device, columns = dev.size?.columns, profile = MENU_PROFILES[columns];
+	const printer = printerOf(k.settings), entity = k.settings.camera || printer?.camera;
+	if (!profile || !printer || !entity) return k.action.showAlert();
+	clearTimeout(menus.get(dev.id)?.timer);
+	const mnu = { camera: entity, printer: printer.id, full: false, tiles: null, error: "", timer: null, columns, rows: dev.size.rows };
+	menus.set(dev.id, mnu);
+	bumpMenu(dev.id);
+	await streamDeck.profiles.switchToProfile(dev.id, profile);
+	cameraLoop(dev.id, mnu);
+}
+
+async function cameraLoop(deviceId, mnu) {
+	const live = () => menus.get(deviceId) === mnu;
+	let fails = 0, unseen = 0;
+	while (live()) {
+		const start = Date.now();
+		// Someone switched to another profile by hand: stop loading pictures
+		unseen = [...slots.values()].some((sl) => sl.device === deviceId) ? 0 : unseen + 1;
+		if (unseen > 10) { clearTimeout(mnu.timer); menus.delete(deviceId); return; }
+		if (!unseen) {
+			try {
+				mnu.picture = await fetchPicture(ha, mnu.camera);
+				if (!live()) return;
+				fails = 0; mnu.error = "";
+				cutPicture(mnu);
+			} catch (e) {
+				if (!live()) return;
+				if (++fails === 1) log.warn(`Kamera: ${e.message}`);
+				if (fails >= 3 || !mnu.tiles) { mnu.error = e.message; mnu.tiles = null; }
+			}
+			renderSlots(deviceId);
+		}
+		await new Promise((r) => setTimeout(r, Math.max(50, (fails ? 3000 : CAMERA_FRAME_MS) - (Date.now() - start))));
+	}
+}
+
+function cutPicture(mnu) {
+	if (!mnu.picture) return;
+	const cols = mnu.full ? mnu.columns : mnu.columns - 1;
+	mnu.tiles = { cols, images: cutTiles(mnu.picture, cols, mnu.rows, tileSize(mnu.columns)) };
+}
+
+/** Image of a key on the camera page: a finished data URL (picture) or SVG */
+function cameraSlot(sl, mnu) {
+	const first = mnu.full ? 0 : 1;
+	const p = printers?.find((x) => x.id === mnu.printer);
+	if (sl.col >= first) {
+		if (mnu.tiles) return mnu.tiles.images[sl.row * mnu.tiles.cols + sl.col - first];
+		if (sl.col !== Math.floor(mnu.columns / 2) || sl.row !== 1) return renderBlank();
+		return mnu.error ? renderMessage(mdiCameraOff, T("Kein Bild"), mnu.error === T("Kein Bild") ? "" : mnu.error, "#EF5350") : renderMessage(mdiCamera, T("Lade Bild …"), "", "#90A4AE");
+	}
+	if (sl.row === 0) return renderControl(mdiArrowLeft, T("Zurück"));
+	if (!p) return renderBlank();
+	if (sl.row === 1) return renderPrinter(describePrinter(p, ha.states), p.label, { disconnected: ha.status !== "connected" }, {});
+	if (sl.row === 2 && p.ams.length) return renderAms(describeAms(p, ha.states));
+	if (p.e.nozzle_temp && p.e.bed_temp) return renderDouble(describe(ha.states.get(p.e.nozzle_temp)), describe(ha.states.get(p.e.bed_temp)), T("Düse / Bett"), {}, {});
+	return renderBlank();
+}
+
+async function pressCameraSlot(sl, mnu) {
+	if (sl.col > 0 || mnu.full) {
+		mnu.full = !mnu.full;
+		cutPicture(mnu);
+		return renderSlots(sl.device);
+	}
+	if (sl.row === 0) return closeMenu(sl.device);
+	const light = printers?.find((x) => x.id === mnu.printer)?.light;
+	if (sl.row !== 1 || !light) return;
+	try { await ha.callService("light", "toggle", {}, { entity_id: light }); } catch (e) {
+		log.warn(`Licht: ${e.message}`);
+		await sl.action.showAlert();
+	}
 }
 
 async function closeMenu(deviceId) {
@@ -229,7 +312,14 @@ function renderSlot(ctx) {
 	const width = sl.action.device.size?.columns || 5;
 	const mnu = menus.get(sl.device);
 	let svg;
-	if (!mnu) {
+	if (mnu?.camera) {
+		const img = cameraSlot(sl, mnu);
+		if (img?.startsWith("data:")) {
+			if (img !== sl.lastSvg) { sl.lastSvg = img; sl.action.setImage(img).catch(() => {}); }
+			return;
+		}
+		svg = img;
+	} else if (!mnu) {
 		svg = sl.col === 0 && sl.row === 0 ? renderControl(mdiArrowLeft, T("Zurück")) : renderBlank();
 	} else {
 		const st = ha.states.get(mnu.entity);
@@ -255,6 +345,7 @@ async function pressSlot(sl) {
 		return;
 	}
 	bumpMenu(sl.device);
+	if (mnu.camera) return pressCameraSlot(sl, mnu);
 	const st = ha.states.get(mnu.entity);
 	const c = controlAt(buildMenu(st, mnu.entity, width), sl.col, sl.row, width);
 	if (!c) return;
@@ -395,7 +486,7 @@ function sendEntities() {
 }
 
 function sendPrinters() {
-	if (printers) toPI({ type: "printers", printers: printers.map(({ id, label, light }) => ({ id, label, light })) });
+	if (printers) toPI({ type: "printers", printers: printers.map(({ id, label, light, camera }) => ({ id, label, light, camera })) });
 }
 
 streamDeck.ui.onSendToPlugin(async (ev) => {
@@ -481,7 +572,12 @@ ha.on("state", (id) => {
 		}
 		if (k.settings.entity === id || k.settings.entity2 === id) render(ctx);
 	});
-	menus.forEach((mnu, dev) => mnu.entity === id && renderSlots(dev));
+	menus.forEach((mnu, dev) => {
+		if (mnu.camera) {
+			const p = printers?.find((x) => x.id === mnu.printer);
+			if (p && cameraPageEntities(p).includes(id)) renderSlots(dev);
+		} else if (mnu.entity === id) renderSlots(dev);
+	});
 });
 
 streamDeck.settings.onDidReceiveGlobalSettings((ev) => {

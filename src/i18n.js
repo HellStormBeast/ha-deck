@@ -58,6 +58,8 @@ const EN = {
 	"Adresse und Token fehlen": "Address and token missing", "Ungültige Adresse": "Invalid address", "Verbinde …": "Connecting …",
 	"Keine Verbindung – neuer Versuch …": "No connection – retrying …", "Verbindung getrennt": "Disconnected", "Nicht verbunden": "Not connected",
 	"Zeitüberschreitung": "Timeout", "Zusatzdaten sind kein gültiges JSON": "Extra data is not valid JSON",
+	// camera
+	"Kein Bild": "No picture", "Lade Bild …": "Loading …", "Kein JPEG-Bild": "Not a JPEG image", "Düse / Bett": "Nozzle / bed",
 	// images
 	"Bild für die Stream-Deck-Taste wählen": "Choose an image for the Stream Deck key", "Bild ist zu groß (max. 1,5 MB)": "Image is too large (max. 1.5 MB)",
 	"Bitte PNG, JPG, SVG, WEBP oder GIF verwenden": "Please use PNG, JPG, SVG, WEBP or GIF",

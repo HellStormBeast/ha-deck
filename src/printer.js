@@ -7,11 +7,13 @@ const LIGHTS = ["chamber_light", "camera_light"];
 
 /** Group registry entries into printers: [{ id, label, e: { print_status: "sensor.…", … } }] */
 export function findPrinters(registry, devices) {
-	const byDevice = new Map();
+	const byDevice = new Map(), trays = new Map();
 	for (const e of registry || []) {
 		if (e.pl !== PLATFORM || !e.di || !e.tk) continue;
 		if (!byDevice.has(e.di)) byDevice.set(e.di, {});
-		byDevice.get(e.di)[e.tk] = e.ei;
+		const dom = e.ei.split(".")[0];
+		if (e.tk === "tray") trays.set(e.di, [...(trays.get(e.di) || []), e.ei]);
+		else if (dom !== "image" || !byDevice.get(e.di)[e.tk]) byDevice.get(e.di)[e.tk] = e.ei;
 	}
 	const info = new Map((devices || []).map((d) => [d.id, d]));
 	const list = [];
@@ -25,11 +27,28 @@ export function findPrinters(registry, devices) {
 	const count = {};
 	list.forEach((p) => (count[p.label] = (count[p.label] || 0) + 1));
 	list.forEach((p) => { if (count[p.label] > 1) p.label += ` ${(p.serial || p.id).slice(-3)}`; });
+	// AMS units belong to the printer they are connected to
+	const units = [...trays].map(([id, ids]) => ({ d: info.get(id) || {}, ids: ids.sort((a, b) => a.localeCompare(b, "en", { numeric: true })) }))
+		.sort((a, b) => String(a.d.name_by_user || a.d.name || "").localeCompare(String(b.d.name_by_user || b.d.name || ""), "en", { numeric: true }));
+	for (const p of list) {
+		p.ams = units.filter((u) => u.d.via_device_id === p.id || list.length === 1).map((u) => u.ids);
+		p.camera = [p.e.camera, p.e.p1p_camera].find((x) => /^(camera|image)\./.test(x || "")) || "";
+	}
 	return list.sort((a, b) => a.label.localeCompare(b.label));
 }
 
 /** Entities the key depends on */
 export const printerEntities = (p) => ["print_status", "print_progress", "remaining_time", "end_time", "stage", "print_error", ...LIGHTS].map((k) => p.e[k]).filter(Boolean);
+
+/** Everything the camera page depends on */
+export const cameraPageEntities = (p) => [...printerEntities(p), ...p.ams.flat(), p.e.nozzle_temp, p.e.bed_temp].filter(Boolean);
+
+/** Filament slots per AMS unit: [[{ color, active, empty }, …], …] */
+export const describeAms = (p, states) => p.ams.map((ids) => ids.map((id) => {
+	const a = states.get(id)?.attributes || {};
+	const hex = /^#[0-9a-f]{6}/i.exec(a.color || "")?.[0];
+	return { slot: a.slot ?? 0, color: hex || null, active: !!a.active, empty: !!a.empty || !hex };
+}).sort((a, b) => a.slot - b.slot));
 
 /** Stage during a running job -> short text; null = actually printing */
 function stageText(stage) {

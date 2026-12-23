@@ -10,7 +10,7 @@ A Stream Deck plugin that puts sensors, switches, lights, thermostats and everyt
 ## Features
 
 - **Any entity as a key**: sensors with value and unit, lights in their actual color, battery levels with a color scale, thermostats with current and target temperature, weather, locks, covers, media players and more. A key can optionally show **two values**, e.g. CPU and GPU.
-- **Bambu Lab printers**: a dedicated key with state, progress running around the edge, remaining time (or time of completion) and chamber light. A press toggles the light. Requires the [Bambu Lab integration](https://github.com/greghesp/ha-bambulab) in Home Assistant.
+- **Bambu Lab printers**: a dedicated key with state, progress running around the edge, remaining time (or time of completion) and chamber light. A press toggles the light, holding shows the **printer camera across the whole Stream Deck** (XL and 15-key) with filament colors and temperatures. Requires the [Bambu Lab integration](https://github.com/greghesp/ha-bambulab) in Home Assistant.
 
   ![Printer key states](docs/printer-keys.png)
 - **Live**: values and states update instantly via the Home Assistant WebSocket API.
@@ -78,6 +78,7 @@ npm run link       # for development: link the plugin folder directly into Strea
 | `src/ha.js` | Home Assistant WebSocket client with automatic reconnect |
 | `src/look.js` | Icons, colors, state texts and number format per entity |
 | `src/printer.js` | Finds Bambu Lab printers and reads their state |
+| `src/camera.js` | Loads camera pictures and cuts them into one tile per key |
 | `src/render.js` | Draws the keys as SVG (layouts, styles, borders) |
 | `src/menu.js` | Submenu layouts per device type |
 | `src/icons.js` | Icon search across Material Design Icons |

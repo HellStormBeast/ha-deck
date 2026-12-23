@@ -1,6 +1,9 @@
 // End-to-end test: starts the built plugin against a fake Stream Deck and a fake Home Assistant.
 // Run: npm test   (after npm run build)
 import { WebSocketServer } from "ws";
+import { createServer } from "node:http";
+import jpeg from "jpeg-js";
+import sharp from "sharp";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -23,13 +26,28 @@ const states = [
 	{ entity_id: "sensor.p_rest", state: "2.6167", attributes: { unit_of_measurement: "h" } },
 	{ entity_id: "sensor.p_schritt", state: "printing", attributes: {} },
 	{ entity_id: "light.p_licht", state: "on", attributes: {} },
+	{ entity_id: "camera.p_kamera", state: "streaming", attributes: {} },
+	{ entity_id: "sensor.ams_slot_1", state: "PLA", attributes: { slot: 1, color: "#8E9089FF", active: false } },
+	{ entity_id: "sensor.ams_slot_2", state: "PLA", attributes: { slot: 2, color: "#FF0000FF", active: true } },
+	{ entity_id: "sensor.ams_slot_3", state: "Empty", attributes: { slot: 3, color: "#00000000", empty: true } },
 ];
 const bambu = (ei, tk, di = "prn") => ({ ei, tk, di, pl: "bambu_lab" });
 const registry = [{ ei: "light.buero", pl: "hue", di: "x" }, bambu("sensor.ams_feuchte", "humidity", "ams"), bambu("sensor.p_status", "print_status"), bambu("sensor.p_prozent", "print_progress"),
-	bambu("sensor.p_rest", "remaining_time"), bambu("sensor.p_schritt", "stage"), bambu("light.p_licht", "chamber_light")];
+	bambu("sensor.p_rest", "remaining_time"), bambu("sensor.p_schritt", "stage"), bambu("light.p_licht", "chamber_light"), bambu("camera.p_kamera", "camera"), ...[2, 1, 3].map((n) => bambu(`sensor.ams_slot_${n}`, "tray", "ams"))];
 const calls = [];
 let haSock;
-const ha = new WebSocketServer({ port: HA_PORT });
+// Camera: left half red, right half blue
+let camOk = true;
+const camRequests = [];
+const px = Buffer.alloc(320 * 180 * 4, 255);
+for (let i = 0; i < px.length; i += 4) { const left = (i / 4) % 320 < 160; px[i] = left ? 255 : 0; px[i + 1] = 0; px[i + 2] = left ? 0 : 255; }
+const picture = jpeg.encode({ data: px, width: 320, height: 180 }, 90).data;
+const http = createServer((req, res) => {
+	camRequests.push([req.url, req.headers.authorization]);
+	res.writeHead(camOk ? 200 : 500, { "Content-Type": "image/jpeg" });
+	res.end(camOk ? picture : undefined);
+}).listen(HA_PORT);
+const ha = new WebSocketServer({ server: http });
 ha.on("connection", (ws) => {
 	haSock = ws;
 	ws.send(JSON.stringify({ type: "auth_required" }));
@@ -40,7 +58,7 @@ ha.on("connection", (ws) => {
 		if (msg.type === "get_states") res(states);
 		else if (msg.type === "get_services") res({ light: { turn_on: { name: "Einschalten" }, toggle: { name: "Umschalten" } } });
 		else if (msg.type === "config/entity_registry/list_for_display") res({ entity_categories: {}, entities: registry });
-		else if (msg.type === "config/device_registry/list") res([{ id: "prn", name: "P2S_00M00A000000000", model: "P2S" }, { id: "ams", name: "AMS", model: "AMS" }]);
+		else if (msg.type === "config/device_registry/list") res([{ id: "prn", name: "P2S_00M00A000000000", model: "P2S" }, { id: "ams", name: "AMS", model: "AMS", via_device_id: "prn" }]);
 		else if (msg.type === "subscribe_events") res(null);
 		else if (msg.type === "call_service") { calls.push(msg); res({}); }
 	});
@@ -175,6 +193,44 @@ try {
 		assert.deepEqual([lastCall().domain, lastCall().service, lastCall().target], ["light", "toggle", { entity_id: "light.p_licht" }]);
 	});
 
+	const tile = async (ctx) => { const { data, info } = await sharp(Buffer.from(images(ctx).at(-1).split("base64,")[1], "base64")).raw().toBuffer({ resolveWithObject: true }); const i = (54 * 108 + 54) * info.channels; return data[i] > 200 ? "red" : data[i + 2] > 200 ? "blue" : "?"; };
+	const isPicture = (ctx) => images(ctx).at(-1)?.startsWith("data:image/png");
+	await check("Drucker: Halten öffnet die Kamera", async () => {
+		await press(PRINTER, "p1", {}, 700, 4, 0);
+		assert.equal(sdMsgs.filter((m) => m.event === "switchToProfile").at(-1).payload.profile, "profiles/menu-15");
+		await sleep(1200);
+		assert.deepEqual(await Promise.all(["s10", "s22", "s30", "s42"].map(tile)), ["red", "red", "blue", "blue"]);
+		assert.match(camRequests[0][0], /^\/api\/camera_proxy\/camera\.p_kamera\?/);
+		assert.equal(camRequests[0][1], "Bearer good");
+	});
+	await check("Kamera: Filamentfarben und Lichtschalter links", async () => {
+		const ams = images("s02").at(-1);
+		assert.ok(ams.includes("#8E9089") && ams.includes("#FF0000") && ams.includes("stroke-dasharray"));
+		const n = calls.length;
+		await press(SLOT, "s01", {}, 50, 0, 1);
+		assert.deepEqual([calls.length, lastCall().target], [n + 1, { entity_id: "light.p_licht" }]);
+	});
+	await check("Kamera: Vollbild und zurück", async () => {
+		await press(SLOT, "s20", {}, 50, 2, 0);
+		assert.ok(isPicture("s00"));
+		await press(SLOT, "s00", {}, 50, 0, 0);
+		assert.ok(!isPicture("s00") && isPicture("s10"));
+	});
+	await check("Kamera: Ausfall wird angezeigt", async () => {
+		camOk = false;
+		await sleep(7500);
+		assert.ok(images("s21").at(-1).includes(L("Kein Bild", "No picture")));
+		camOk = true;
+	});
+	await check("Kamera: Zurück beendet das Laden", async () => {
+		await press(SLOT, "s00", {}, 50, 0, 0);
+		assert.equal(sdMsgs.filter((m) => m.event === "switchToProfile").at(-1).payload.profile, undefined);
+		await sleep(500);
+		const n = camRequests.length;
+		await sleep(3500);
+		assert.equal(camRequests.length, n);
+	});
+
 	await check("Feinjustierung verschiebt Tasten", async () => {
 		send({ event: "propertyInspectorDidAppear", action: ACTION, context: "k1", device: "dev1" });
 		await sleep(100);
@@ -199,6 +255,7 @@ try {
 } finally {
 	proc.kill();
 	ha.close();
+	http.close();
 	sds.close();
 	if (failed && output) console.log("\nPlugin-Ausgabe:\n" + output.slice(0, 3000));
 	process.exit(failed ? 1 : 0);
